@@ -175,6 +175,17 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .controls button { align-self: stretch; }
 }
 @media print { .hero-side { display: none; } }
+
+/* Roteiro de validação para a ação selecionada */
+.technical-card { margin: 0 0 16px; }
+.technical-card .card-head { align-items: flex-start; }
+.technical-card #technicalAction { margin: 6px 0 0; }
+.technical-body { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; padding: 0 20px 18px; }
+.technical-column { border-top: 1px solid #dce5e6; padding-top: 12px; }
+.technical-column h3 { margin: 0 0 7px; font-size: .96rem; }
+.technical-list { padding-left: 19px; margin: 0; font-size: .89rem; line-height: 1.48; }
+.technical-list li + li { margin-top: 5px; }
+@media(max-width: 700px) { .technical-body { grid-template-columns: 1fr; gap: 12px; padding-inline: 14px; } }
 </style></head>
 <body>
 <header class="topbar"><div class="top-inner">
@@ -195,6 +206,13 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 <p class="summary-rule" id="regra"></p>
 <div class="stats" id="stats" aria-label="Resumo do recorte"></div>
 <div id="aviso" class="alert" aria-live="polite"></div>
+<section class="card technical-card" aria-labelledby="technicalTitle">
+<header class="card-head">
+<div><p class="eyebrow">ROTEIRO POR AÇÃO</p><h2 id="technicalTitle">O que validar com a área técnica</h2><p class="muted" id="technicalAction"></p></div>
+<span id="technicalBadge" class="status unknown"></span>
+</header>
+<div id="technicalBody" class="technical-body" aria-live="polite" aria-atomic="true"></div>
+</section>
 <div class="main-grid">
 <section class="card"><header class="card-head"><div><p class="eyebrow">LISTA DE MUNICÍPIOS</p><h2>Elegibilidade e prioridade</h2><p class="muted" id="coverage"></p></div><button class="btn secondary" type="button" id="exportar">Exportar CSV</button></header>
 <div class="tabs" role="group" aria-label="Mostrar resultados" id="views"></div>
@@ -303,6 +321,49 @@ const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLow
 const idx=Object.fromEntries(data.municipios.map(m=>[m[0],normalize(m[1]+' '+m[0]+' '+m[2])]));
 const actionScope={'21CG':'Endemia de malária é requisito ligado ao objeto; ainda não verificada neste painel.','21CI':'O objeto fala em localidades urbanas. A localização da intervenção precisa ser verificada na proposta.','21CH':'O objeto é o controle da doença de Chagas. Enquadramento epidemiológico e da proposta não verificados; a lista usa o universo indicado no quadro original.','21C9':'A triagem verifica população rural; existência e enquadramento da comunidade beneficiada são analisados na proposta.'};
 let universe=[], filtered=[], page=0, view='all';
+const techScope={
+ '20AF':['Confirmar se todos os municípios entram na ação e quais intervenções de qualidade da água são aceitas no ato do exercício.','Confirmar que os registros do Sisagua e o campo de E. coli são informações de apoio, sem peso ou filtro no cálculo original.'],
+ '20AG':['Confirmar o limite de até 50 mil habitantes, a referência populacional e os requisitos de apoio à gestão.','A planilha não tinha cálculo operacional. Para criar uma classificação, aprovar formalmente quais indicadores entram, seus pesos e como tratar dados ausentes.'],
+ '20AM':['Resolver a divergência da elegibilidade: o PDF estabelece até 50 mil habitantes, mas o Excel não aplicava esse teto. O painel segue a descrição do PDF.','Validar a cobertura de coleta de resíduos como critério (SNIS-RS IN015 → SINISA IRS0001); não confundir com coleta seletiva ou reciclagem, que não pontuavam.'],
+ '21C9':['Definir como comprovar que a comunidade beneficiada é rural, de pequeno porte ou tradicional/quilombola, quando aplicável. Ter população rural no município não comprova o enquadramento da comunidade.','Confirmar se os indicadores municipais do SINISA mantêm a interpretação original para uma ação rural; não trocar o universo por conta própria.'],
+ '21CA':['Confirmar o teto de 50 mil, a edição de população e a exclusão de RM/RIDE. A proposta descreve a exclusão, mas a fórmula antiga não a aplicava.','Validar se a cobertura municipal IAG0001, com seu denominador e recorte, corresponde ao indicador de água que a matriz quis usar.'],
+ '21CB':['Confirmar o teto de 50 mil, a edição de população e a exclusão de RM/RIDE. A proposta descreve a exclusão, mas a fórmula antiga não a aplicava.','Distinguir cobertura populacional de rede (IES0001) de tratamento em volume (IES2004). Validar a equivalência com os dois indicadores originais sem somar ou substituir um pelo outro.'],
+ '21CC':['Confirmar o teto de 50 mil, a edição de população e a exclusão de RM/RIDE. A proposta descreve a exclusão, mas a fórmula antiga não a aplicava.','Validar coleta total de resíduos (IRS0001; no legado, IN015 do SNIS-RS). Não usar coleta urbana porta a porta ou seletiva como substituta.'],
+ '21CG':['Confirmar o teto populacional e se estar em área endêmica de malária será filtro ou requisito do objeto. Pedir a lista oficial, sua vigência e o ato que a torna aplicável.','Na nota original entram apenas IDHM (peso 4) e dengue (peso 5). A evidência de malária não deve entrar na nota sem regra aprovada.'],
+ '21CI':['Confirmar o teto de 50 mil e como comprovar que a localidade da intervenção é urbana. O teto é verificado no município; o recorte urbano depende da proposta.','Validar a cobertura municipal de água e de esgoto para o objetivo domiciliar; não substituir os indicadores municipais por outros sem aprovação.'],
+ '6908':['Confirmar o universo de municípios e o enquadramento das propostas de educação em saúde ambiental no ato do exercício.','A ação usa os oito indicadores. Validar conjuntamente as referências e os denominadores de água, esgoto, tratamento e resíduos, além dos dados epidemiológicos.'],
+ '20T6':['Confirmar o universo municipal e os requisitos mínimos do objeto de saúde ambiental no ato do exercício.','A planilha não tinha cálculo operacional. Para criar uma classificação, aprovar os indicadores, pesos e regra de dados ausentes para esta ação.'],
+ '21CH':['O quadro original traz todos os municípios, mas o objeto é controle de Chagas. Confirmar se haverá filtro epidemiológico e qual base, lista e vigência comprovam a área e o enquadramento da proposta.','Manter separado o que já está calculado (apenas IDHM, peso 4) do que falta verificar para destinar recursos. Não acrescentar outros indicadores à nota sem aprovação.']
+};
+const techData={
+ idhm:'IDHM: confirmar o uso do Atlas Brasil 2010. Para municípios sem resultado, não preencher com uma média ou com zero.',
+ dda:'DDA: pedir a série e a definição originais (cobertura, unidade, ano e denominador). O Sivep-DDA é sentinela e, sozinho, não mede incidência da população municipal.',
+ dengue:'Dengue: validar casos prováveis do SINAN por município de residência, ano de início dos sintomas, regra de descartes/duplicidades, população do mesmo ano e unidade da taxa.',
+ mortalidade:'Mortalidade infantil: validar óbitos de menores de 1 ano (SIM) por residência ÷ nascidos vivos (SINASC) por residência da mãe × 1.000; reproduzir 2020 antes de adotar outra edição.'
+};
+function checklist(code,weights,e,withScore,gaps){
+ const without=e.length-withScore;
+ const globalPend=Object.keys(techData).filter((key)=>weights&&weights[motor.I.findIndex(x=>x[0]===key)]>0);
+ const rows=[];
+ if(!weights)rows.push('Não há pesos operacionais no original. A nota depende de metodologia aprovada para esta ação.');
+ else if(!e.length)rows.push('Não há elegíveis no recorte para conferir a cobertura de dados. As validações abaixo continuam valendo para a ação.');
+ else if(without)rows.push(nf(without)+' de '+nf(e.length)+' elegíveis do recorte estão sem nota. Não preencher lacunas com zero nem retirar do cálculo um indicador com peso.');
+ else rows.push('Todos os elegíveis do recorte têm dados para a nota preliminar. A validação técnica e a decisão de repasse continuam separadas.');
+ for(const k of globalPend) {
+   if(k==='idhm'&&code!=='21CH'&&!e.some(r=>r.missing.includes(k)))continue;
+   rows.push(techData[k]);
+ }
+ const sanitation=gaps.filter(([name])=>/água|esgoto|resíduos/.test(name));
+ if(sanitation.length)rows.push('Lacunas no saneamento neste recorte: '+sanitation.map(([name,n])=>name+' ('+nf(n)+')').join('; ')+'. Conferir registros sem cobertura e zeros informados antes da publicação.');
+ $('technicalAction').textContent=code+' · '+motor.A[code][0];
+ const badge=$('technicalBadge');badge.className='status '+(weights&&withScore?'ok':'unknown');badge.textContent=!weights?'Sem pesos operacionais':withScore?'Nota preliminar disponível':'Validação pendente';
+ const list=arr=>put(el('ul','technical-list'),...arr.map(s=>el('li','',s)));
+ $('technicalBody').replaceChildren(
+  put(el('div','technical-column'),el('h3','','Para calcular ou conferir a nota'),list(rows)),
+  put(el('div','technical-column'),el('h3','','Para validar quem entra e usar o resultado'),list([...techScope[code],'Anexar o ato do exercício, registrar as fontes e as versões aprovadas e testar casos-limite antes de usar a classificação para alocar recursos.']))
+ );
+}
+
 const el=(tag,cls,s)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(s!==undefined)e.textContent=s;return e;};
 const put=(p,...xs)=>{p.append(...xs);return p;};
 const opt=(label,value)=>{const o=el('option','',label);o.value=value;return o;};
@@ -348,6 +409,7 @@ function render(){
     return put(el('div','chart-row'),put(el('div','chart-label'),el('span','',label),el('strong','',nf(num))),bar);
  }):[el('p','gap-note',weights?(e.length?'Sem lacunas em indicadores com peso entre os elegíveis deste recorte.':'Não há elegíveis neste recorte para avaliar cobertura.'):'Os pesos ainda não foram definidos nesta ação.')]));
  if(gapCounts.length)$('gaps').append(el('p','gap-note','Um mesmo município pode aparecer em mais de uma pendência.'));
+ checklist(code,weights,e,withScore,gapCounts);
  $('views').replaceChildren(...Object.entries(labels).map(([key,label])=>{
    const b=el('button',key===view?'active':'',label);b.type='button';b.setAttribute('aria-pressed',String(key===view));
    b.addEventListener('click',()=>{view=key;page=0;render();$('views').querySelector('[aria-pressed="true"]').focus();});return b;
