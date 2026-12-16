@@ -186,6 +186,9 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .technical-list { padding-left: 19px; margin: 0; font-size: .89rem; line-height: 1.48; }
 .technical-list li + li { margin-top: 5px; }
 @media(max-width: 700px) { .technical-body { grid-template-columns: 1fr; gap: 12px; padding-inline: 14px; } }
+
+.export-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:start; }
+.export-status:not(:empty) { width:100%; font-size:.85rem; }
 </style></head>
 <body>
 <header class="topbar"><div class="top-inner">
@@ -214,7 +217,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 <div id="technicalBody" class="technical-body" aria-live="polite" aria-atomic="true"></div>
 </section>
 <div class="main-grid">
-<section class="card"><header class="card-head"><div><p class="eyebrow">LISTA DE MUNICÍPIOS</p><h2>Elegibilidade e prioridade</h2><p class="muted" id="coverage"></p></div><button class="btn secondary" type="button" id="exportar">Exportar CSV</button></header>
+<section class="card"><header class="card-head"><div><p class="eyebrow">LISTA DE MUNICÍPIOS</p><h2>Elegibilidade e prioridade</h2><p class="muted" id="coverage"></p></div><div class="export-actions"><button class="btn" type="button" id="matrizXlsx">Baixar matriz geral (Excel)</button><button class="btn secondary" type="button" id="exportar">Exportar CSV</button><span class="muted export-status" id="exportStatus" role="status"></span></div></header>
 <div class="tabs" role="group" aria-label="Mostrar resultados" id="views"></div>
 <div class="table-wrap"><table class="table"><thead><tr><th scope="col">Posição¹</th><th scope="col">Município</th><th scope="col">Elegibilidade</th><th scope="col">Nota</th><th scope="col">Situação / motivo</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="pagination"><span id="pageinfo" aria-live="polite"></span><div><button class="btn secondary" id="prev" type="button">Anterior</button><button class="btn secondary" id="next" type="button">Próxima</button></div></div>
@@ -304,6 +307,105 @@ function classify(code,munis){
 }
 const api={I,A,R,eligibility,points,evaluate,classify};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.MotorFunasa=api;
+})(typeof globalThis==='object'?globalThis:this);
+</script>
+<script>/* Excel da carga publicada, sem bibliotecas externas e sem dados adicionais. */
+(function(root){
+'use strict';
+const M=root.MotorFunasa||(typeof require==='function'?require('./motor.js'):null);
+const codes=['20AF','20AG','20AM','21C9','21CA','21CB','21CC','21CG','21CI','6908','20T6','21CH'];
+const rawCols=['AI','AM','AO','AQ','AW','BE','BK','BO'];
+const scoreCols=['F','G','H','I','J','K','L','M'];
+const regions=['Norte','Nordeste','Sudeste','Sul','Centro-Oeste'];
+const x=v=>String(v).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'})[k]);
+const col=n=>n<26?String.fromCharCode(65+n):col(Math.floor(n/26)-1)+col(n%26);
+const offset=s=>[...s].reduce((p,c)=>p*26+c.charCodeAt(0)-64,0)-1;
+const decl='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const pkg='http://schemas.openxmlformats.org/package/2006/relationships';
+const tabName=c=>'PRIORIZAÇÃO '+(c==='6908'?c:c.slice(0,2)+' '+c.slice(2));
+const formula=(f,v)=>({f,v});
+function cell(ref,v,style){
+ const s=style?' s="'+style+'"':'';
+ if(v===null||v===undefined)return '';
+ if(typeof v==='object'&&v.f)return '<c r="'+ref+'"'+s+(v.v===null?' t="str"':'')+'><f>'+x(v.f)+'</f><v>'+(v.v??'')+'</v></c>';
+ if(typeof v==='number')return '<c r="'+ref+'"'+s+'><v>'+v+'</v></c>';
+ return '<c r="'+ref+'"'+s+' t="inlineStr"><is><t xml:space="preserve">'+x(v)+'</t></is></c>';
+}
+function sheet(rows,h,last,percent=[]){
+ const widths='<cols>'+Array.from({length:last},(_,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(i===2?36:(h>1&&i>4?22:23))+'" customWidth="1"/>').join('')+'</cols>';
+ return decl+'<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="'+h+'" topLeftCell="A'+(h+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'+widths+'<sheetData>'+rows.map((r,i)=>'<row r="'+(i+1)+'"'+(i===h-1?' ht="42" customHeight="1"':'')+'>'+r.map((v,j)=>cell(col(j)+(i+1),v,i===h-1?1:i>=h&&percent.includes(j)?2:0)).join('')+'</row>').join('')+'</sheetData><autoFilter ref="A'+h+':'+col(last-1)+rows.length+'"/></worksheet>';
+}
+const styles=decl+'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><name val="Calibri"/><sz val="11"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14594D"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyAlignment="1" applyFont="1" applyFill="1"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="10" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+const enc=new TextEncoder();
+const crcTable=Uint32Array.from({length:256},(_,k)=>{for(let i=0;i<8;i++)k=(k>>>1)^((k&1)?0xedb88320:0);return k>>>0;});
+function crc(a){let r=0xffffffff;for(const b of a)r=crcTable[(r^b)&255]^(r>>>8);return (r^0xffffffff)>>>0;}
+async function zip(files){
+ let start=0, centralSize=0;const body=[],central=[];
+ for(const [name,str] of files){
+  const n=enc.encode(name),data=enc.encode(str),ck=crc(data);
+  let block=data,method=0;
+  if(typeof CompressionStream==='function'){
+   try{const compressed=new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(compressed.length<data.length){block=compressed;method=8;}}catch(_){/* ZIP sem compressão em navegadores antigos. */}
+  }
+  let a=new Uint8Array(30+n.length),b=new Uint8Array(46+n.length),d=new DataView(a.buffer),e=new DataView(b.buffer);
+  d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(8,method,true);d.setUint16(12,33,true);d.setUint32(14,ck,true);d.setUint32(18,block.length,true);d.setUint32(22,data.length,true);d.setUint16(26,n.length,true);a.set(n,30);
+  e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(10,method,true);e.setUint16(14,33,true);e.setUint32(16,ck,true);e.setUint32(20,block.length,true);e.setUint32(24,data.length,true);e.setUint16(28,n.length,true);e.setUint32(42,start,true);b.set(n,46);
+  body.push(a,block);central.push(b);start+=a.length+block.length;centralSize+=b.length;
+ }
+ const end=new Uint8Array(22),d=new DataView(end.buffer);d.setUint32(0,0x06054b50,true);d.setUint16(8,files.length,true);d.setUint16(10,files.length,true);d.setUint32(12,centralSize,true);d.setUint32(16,start,true);
+ return new Blob([...body,...central,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+async function build(data){
+ const munis=data.municipios, loc=new Map(), n=munis.length;
+ const guide=[['Item','Descrição'],['Finalidade','Triagem técnica preliminar. Não autoriza repasse.'],['Carga do painel',data.created],['Abrangência',n+' códigos IBGE, sem filtros; '+codes.length+' ações.'],['Relação com a matriz original','Preserva a organização de Critérios e das abas por ação, mas não é cópia idêntica do arquivo histórico. Apenas dados presentes no painel ou derivados deles.'],['Lacunas','Em branco: dado não integrado, não aplicável ou nota não calculada. As situações estão identificadas nas abas por ação. Zero é um valor numérico, diferente de vazio.'],['Pontuação','Valores e posições são um retrato da carga. As fórmulas das contribuições disponíveis e da nota completa são exibidas para conferência. Se editar a planilha, as posições e os estados não se atualizam: use uma nova exportação do painel.'],['Escalas','Água, esgoto e coleta são proporções exibidas em percentual. Tratamento é um número na escala 0–100. Para pontuação, a cobertura é convertida em déficit em pontos percentuais.'],['Ordem','As abas por ação usam a mesma ordenação nacional do painel. Empates compartilham posição.']];
+ for(const s of data.sources)guide.push(['Fonte: '+s.id,[s.ano_referencia,s.url].filter(z=>z!==null&&z!==undefined).join(' · ')]);
+ const weightRows=[['Ação','Descrição','Regra de elegibilidade preliminar',...M.I.map(i=>i[1])]];
+ const wIndex=new Map();
+ for(const c of codes){wIndex.set(c,weightRows.length+1);const [name,rule,weights]=M.A[c];weightRows.push([c,name,M.R[rule],...(weights||Array(8).fill(null))]);}
+ const headers=Array(79).fill(null);
+ function put(r,key,v){r[offset(key)]=v;}
+ Object.entries({A:'UF',B:'Região',C:'Município',D:'Código IBGE',E:'Código IBGE (6 dígitos)',J:'População total (Censo 2022)',K:'População urbana (Censo 2022)',L:'População rural (Censo 2022)',N:'Proporção rural (Censo 2022)',AI:'IDHM (2010)',AM:'Incidência de DDA',AO:'Incidência de dengue',AQ:'Mortalidade infantil (por mil)',AW:'Cobertura de água (SINISA 2024)',BE:'Cobertura de esgoto (SINISA 2024)',BK:'Tratamento de esgoto (SINISA 2024, 0–100)',BO:'Coleta de resíduos (SINISA 2024)',CA:'Vínculo RM/RIDE (2025)'}).forEach(([k,v])=>put(headers,k,v));
+ codes.forEach((c,i)=>headers[14+i]=c+' · '+M.A[c][0]);
+ const criteria=[['MATRIZ GERAL | ESPELHO DA CARGA DO PAINEL'],['Elegibilidade preliminar e indicadores; lacunas preservadas. Consulte “Leia-me”.'],headers];
+ munis.forEach(m=>{
+  const [id,name,uf,pop,rural,urban,metro,raw]=m;
+  loc.set(id,criteria.length+1);
+  const r=Array(headers.length).fill(null);
+  [uf,regions[Number(id[0])-1],name,id,id.slice(0,6)].forEach((v,i)=>r[i]=v);
+  [pop,urban,rural].forEach((v,i)=>r[9+i]=v);
+  if(Number.isFinite(rural)&&Number.isFinite(pop)&&pop>0)put(r,'N',rural/pop);
+  codes.forEach((c,i)=>r[14+i]=M.eligibility(c,m)[0]);
+  rawCols.forEach((k,i)=>put(r,k,raw[i]));
+  put(r,'CA',metro===false?'Fora de RM/RIDE':metro);
+  criteria.push(r);
+ });
+ const tabs=[['Leia-me',sheet(guide,1,2)],['Critérios',sheet(criteria,3,79,['N','AW','BE','BO'].map(offset))],['Pesos',sheet(weightRows,1,11)]];
+ for(const c of codes){
+  const rows=[[c+' · '+M.A[c][0]],['UF','Região','Município','Código IBGE','Código IBGE (6 dígitos)',...M.I.map(i=>i[1]+' (pontos)'),'Nota total','Elegibilidade preliminar','Motivo da elegibilidade','Situação da nota','Posição nacional','Indicadores pendentes']];
+  for(const r of M.classify(c,munis)){
+   const [id,name,uf]=r.m,y=rows.length+1;
+   const vals=r.terms.map((t,i)=>{
+    if(r.status!=='Elegível'||t.value===null)return null;
+    const p="'Critérios'!"+rawCols[i]+loc.get(id),w="'Pesos'!$"+col(i+3)+'$'+wIndex.get(c);
+    const transformed=i===0?'(1-'+p+')':[4,5,7].includes(i)?'(1-'+p+')*100':i===6?'(100-'+p+')':p;
+    return formula('IF(OR(NOT(ISNUMBER('+p+')),NOT(ISNUMBER('+w+'))),"",'+transformed+'*'+w+')',t.value);
+   });
+   const note=r.note===null?null:formula('IF(COUNT(F'+y+':M'+y+')='+vals.filter(Boolean).length+',ROUND(SUM(F'+y+':M'+y+'),8),"")',r.note);
+   rows.push([uf,regions[Number(id[0])-1],name,id,id.slice(0,6),...vals,note,r.status,r.reason,r.rankStatus,r.rank,r.missing.map(k=>M.I.find(i=>i[0]===k)[1]).join(' | ')]);
+  }
+  tabs.push([tabName(c),sheet(rows,2,19)]);
+ }
+ const files=[
+ ['[Content_Types].xml',decl+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+tabs.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'],
+ ['_rels/.rels',decl+'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+ ['xl/workbook.xml',decl+'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets>'+tabs.map(([name],i)=>'<sheet name="'+x(name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>'],
+ ['xl/_rels/workbook.xml.rels',decl+'<Relationships xmlns="'+pkg+'">'+tabs.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(tabs.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>'],
+ ['xl/styles.xml',styles],...tabs.map(([,xml],i)=>['xl/worksheets/sheet'+(i+1)+'.xml',xml])];
+ return zip(files);
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={build};else root.MatrizXlsx={build};
 })(typeof globalThis==='object'?globalThis:this);
 </script>
 <script>(function(){
@@ -470,6 +572,21 @@ function download(){
 }
 a.addEventListener('change',()=>{view='all';rankRows();});u.addEventListener('change',()=>{page=0;render();});q.addEventListener('input',()=>{page=0;render();});
 $('reset').addEventListener('click',()=>{u.value='';q.value='';view='all';page=0;render();});
+async function downloadMatrix(){
+ const button=$('matrizXlsx'),status=$('exportStatus');
+ button.disabled=true;status.textContent='Gerando todas as ações…';
+ try{
+  await new Promise(resolve=>setTimeout(resolve,35));
+  const blob=await globalThis.MatrizXlsx.build(data);
+  const url=URL.createObjectURL(blob),anchor=el('a');
+  anchor.href=url;anchor.download='Matriz_Geral_Funasa_'+data.created.slice(0,10)+'.xlsx';
+  document.body.append(anchor);anchor.click();anchor.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  status.textContent='Download iniciado. A matriz inclui todas as ações, sem filtros.';
+ }catch(e){console.error(e);status.textContent='Não foi possível gerar o Excel. Tente novamente.';}
+ finally{button.disabled=false;}
+}
+$('matrizXlsx').addEventListener('click',downloadMatrix);
 $('sourcesOpen').addEventListener('click',sources);$('prev').addEventListener('click',()=>{if(page){page--;showPage();}});$('next').addEventListener('click',()=>{if((page+1)*pageSize<filtered.length){page++;showPage();}});$('exportar').addEventListener('click',download);
 rankRows();
 })();
